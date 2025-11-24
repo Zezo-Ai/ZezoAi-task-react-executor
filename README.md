@@ -2215,24 +2215,20 @@ To detect a global pending state we can rely on events published by
 an [`ExecutorManager`](https://smikhalevski.github.io/react-executor/classes/react-executor.ExecutorManager.html):
 
 ```ts
-function useGlobalPending(predicate = (executor: Executor) => true): boolean {
+function useIsPending(predicate = (executor: Executor) => true): boolean {
   const manager = useExecutorManager();
   const [isPending, setPending] = useState(false);
 
   useEffect(() => {
-    const listener = (event: ExecutorEvent) => {
-      setPending(
-        Array.from(manager)
-          .filter(predicate)
-          .some(executor => executor.isPending)
-      );
+    const syncIsPending = (event: ExecutorEvent) => {
+      setPending(Array.from(manager).some(executor => predicate(executor) && executor.isPending));
     };
 
     // 1️⃣ Ensure isPending is up-to-date after mount
-    listener();
+    syncIsPending();
 
     // 2️⃣ Sync isPending when any event is published
-    return manager.subscribe(listener);
+    return manager.subscribe(syncIsPending);
   }, [manager]);
 
   return isPending;
@@ -2242,7 +2238,7 @@ function useGlobalPending(predicate = (executor: Executor) => true): boolean {
 Now a global pending indicator can be shown when _any_ executor is pending:
 
 ```tsx
-const isPending = useGlobalPending();
+const isPending = useIsPending();
 
 isPending && <LoadingIndicator />;
 ```
@@ -2254,17 +2250,14 @@ be marked as such, for example with an annotation:
 const accountExecutor = useExecutor(
   'account',
 
-  async () => {
-    const response = await fetch('/account');
-    return response.json();
-  },
+  () => fetch('/account'),
 
   // 1️⃣ Annotate an executor once via a plugin
   [executor => executor.annotate({ isFetching: true })]
 );
 
 // 2️⃣ Get global pending status for executors that are fetching data
-const isPending = useGlobalPending(executor => executor.annotations.isFetching);
+const isPending = useIsPending(executor => executor.annotations.isFetching);
 ```
 
 <!--/ARTICLE-->
